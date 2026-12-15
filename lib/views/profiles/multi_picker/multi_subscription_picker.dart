@@ -267,6 +267,7 @@ class _MultiSubscriptionPickerViewState
               for (final template in templates)
                 if (template.group == 'builtin') template,
             ],
+            subtitleBuilder: (_, template) => template.description,
           ),
           SelectionSection(
             label: 'ACL4SSR',
@@ -274,10 +275,10 @@ class _MultiSubscriptionPickerViewState
               for (final template in templates)
                 if (template.group == 'acl4ssr') template,
             ],
+            subtitleBuilder: (_, template) => template.description,
           ),
         ],
         labelBuilder: (template) => template.name,
-        subtitleBuilder: (_, template) => template.description,
         selectedOf: (_) => selected,
         onSelected: (template) => Navigator.of(sheetContext).pop(template),
       ),
