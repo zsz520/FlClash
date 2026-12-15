@@ -248,3 +248,29 @@ jobs:
           name: FlClash-Windows-arm64
           path: dist/
           if-no-files-found: error
+
+  release:
+    name: Publish rolling release
+    needs: [android, windows-amd64, windows-arm64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_REPO: ${{ github.repository }}
+          RELEASE_TAG: fork-latest
+          RELEASE_TITLE: FlClash Fork (latest build)
+          BUILD_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 .github/scripts/publish_release.py release-files
