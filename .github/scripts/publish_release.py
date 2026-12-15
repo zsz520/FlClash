@@ -54,9 +54,14 @@ def request_json(method, url, payload=None, ok=(200, 201), retries=5):
                 raw = resp.read()
                 return resp.status, (json.loads(raw) if raw else None)
         except urllib.error.HTTPError as error:
+            detail = ""
+            try:
+                detail = error.read().decode("utf-8", "replace")[:500]
+            except Exception:
+                pass
             if error.code in ok:
                 return error.code, None
-            last = error
+            last = "%s %s" % (error, detail)
             if error.code in (401, 403, 404):
                 break
         except Exception as error:  # network flake
@@ -105,9 +110,9 @@ def create_release():
     if SHA:
         payload["target_commitish"] = SHA
     status, release = request_json(
-        "POST", "%s/repos/%s/releases" % (API, REPO), payload, ok=(201, 422)
+        "POST", "%s/repos/%s/releases" % (API, REPO), payload, ok=(201,)
     )
-    if status != 201 or not release:
+    if not release:
         raise SystemExit("could not create release %s" % TAG)
     return release
 
