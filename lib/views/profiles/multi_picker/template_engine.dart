@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/views/profiles/multi_picker/picker_models.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
 const _acl4ssrConfigDir = 'assets/acl4ssr/config';
 const _acl4ssrRulesDir = 'assets/acl4ssr/rules';
@@ -27,24 +27,6 @@ const _acl4ssrOnlineOrder = <String>[
   'ACL4SSR_Online_Full_NoAuto.ini',
   'ACL4SSR_Online_AdblockPlus.ini',
   'ACL4SSR_Online_Full_AdblockPlus.ini',
-];
-
-const _acl4ssrOther = <String>[
-  'ACL4SSR.ini',
-  'ACL4SSR_AdblockPlus.ini',
-  'ACL4SSR_BackCN.ini',
-  'ACL4SSR_Mini.ini',
-  'ACL4SSR_Mini_Fallback.ini',
-  'ACL4SSR_Mini_MultiMode.ini',
-  'ACL4SSR_Mini_NoAuto.ini',
-  'ACL4SSR_NoApple.ini',
-  'ACL4SSR_NoAuto.ini',
-  'ACL4SSR_NoAuto_NoApple.ini',
-  'ACL4SSR_NoAuto_NoApple_NoMicrosoft.ini',
-  'ACL4SSR_NoMicrosoft.ini',
-  'ACL4SSR_WithChinaIp.ini',
-  'ACL4SSR_WithChinaIp_WithGFW.ini',
-  'ACL4SSR_WithGFW.ini',
 ];
 
 const _acl4ssrLabels = <String, String>{
@@ -97,9 +79,37 @@ const _builtinTemplates = <PickerTemplate>[
   ),
 ];
 
-List<PickerTemplate> listPickerTemplates() {
+Future<List<String>> _localConfigFiles() async {
+  try {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final files = <String>[];
+    for (final key in manifest.listAssets()) {
+      if (key.startsWith('$_acl4ssrConfigDir/') && key.endsWith('.ini')) {
+        final name = key.substring('$_acl4ssrConfigDir/'.length);
+        if (name.isNotEmpty && !name.contains('/')) {
+          files.add(name);
+        }
+      }
+    }
+    if (files.isNotEmpty) {
+      return files;
+    }
+  } catch (_) {}
+  return [..._acl4ssrOnlineOrder];
+}
+
+Future<List<PickerTemplate>> listPickerTemplates() async {
+  final files = await _localConfigFiles();
+  final known = [
+    for (final name in _acl4ssrOnlineOrder)
+      if (files.contains(name)) name,
+  ];
+  final others = [
+    for (final name in files)
+      if (!known.contains(name)) name,
+  ]..sort();
   final acl4ssr = <PickerTemplate>[
-    for (final file in [..._acl4ssrOnlineOrder, ..._acl4ssrOther])
+    for (final file in [...known, ...others])
       PickerTemplate(
         id: 'acl4ssr:$file',
         name: _acl4ssrLabels[file] ?? file.replaceAll('.ini', ''),
@@ -111,13 +121,21 @@ List<PickerTemplate> listPickerTemplates() {
 }
 
 PickerTemplate pickerTemplateById(String id) {
-  final templates = listPickerTemplates();
-  for (final template in templates) {
+  for (final template in _builtinTemplates) {
     if (template.id == id) {
       return template;
     }
   }
-  return templates.first;
+  if (id.startsWith('acl4ssr:')) {
+    final file = id.substring('acl4ssr:'.length);
+    return PickerTemplate(
+      id: id,
+      name: _acl4ssrLabels[file] ?? file.replaceAll('.ini', ''),
+      description: 'ACL4SSR 官方配置，使用内置本地规则展开。',
+      group: 'acl4ssr',
+    );
+  }
+  return _builtinTemplates.first;
 }
 
 const _reservedNames = <String>{

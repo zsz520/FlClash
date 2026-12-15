@@ -251,7 +251,10 @@ class _MultiSubscriptionPickerViewState
 
   Future<void> _pickTemplate() async {
     final l10n = context.appLocalizations;
-    final templates = listPickerTemplates();
+    final templates = await listPickerTemplates();
+    if (!mounted) {
+      return;
+    }
     final selected = pickerTemplateById(_templateId);
     final chosen = await showNestedSheet<PickerTemplate>(
       context,
