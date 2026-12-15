@@ -82,6 +82,10 @@ flutter:
   generate: true
   assets:
     - assets/data/
+    - assets/acl4ssr/
+    - assets/acl4ssr/config/
+    - assets/acl4ssr/rules/
+    - assets/acl4ssr/rules/Ruleset/
     - assets/fonts/
     - assets/images/
     - assets/images/avatar/

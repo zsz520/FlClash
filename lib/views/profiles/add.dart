@@ -6,6 +6,7 @@ import 'package:fl_clash/pages/scan.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
+import 'package:fl_clash/views/profiles/multi_picker/multi_subscription_picker.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -141,6 +142,18 @@ class AddProfileMenu extends ConsumerWidget {
             glyph: AppGlyphs.cloudDownload,
             label: appLocalizations.link,
             onPressed: () => _toAdd(context, ref),
+          ),
+          PopupMenuItem(
+            glyph: AppGlyphs.listAdd,
+            label: appLocalizations.multiSubscriptionPicker,
+            onPressed: () {
+              unawaited(
+                BaseNavigator.push(
+                  context,
+                  const MultiSubscriptionPickerView(),
+                ),
+              );
+            },
           ),
           if (system.isTV)
             PopupMenuItem(

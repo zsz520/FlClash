@@ -244,6 +244,24 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
+  Future<Profile?> addProfileFromPicker({
+    required String label,
+    required String yaml,
+  }) async {
+    final profile = await globalState.loadingRun(
+      tag: LoadingTag.profiles,
+      () => Profile.normal(
+        label: label,
+      ).saveFile(utf8.encode(yaml), validate: _validateProfile),
+      title: currentAppLocalizations.addProfile,
+    );
+    if (profile == null) {
+      return null;
+    }
+    putProfile(profile);
+    return profile;
+  }
+
   int addCustomProfile(String label) {
     final profile = Profile.custom(label: label);
     putProfile(profile);

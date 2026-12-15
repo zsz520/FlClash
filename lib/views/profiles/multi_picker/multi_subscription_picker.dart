@@ -1,0 +1,644 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/error_message.dart';
+import 'package:fl_clash/features/form/form.dart';
+import 'package:fl_clash/l10n/l10n.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/views/profiles/multi_picker/picker_models.dart';
+import 'package:fl_clash/views/profiles/multi_picker/subscription_parser.dart';
+import 'package:fl_clash/views/profiles/multi_picker/template_engine.dart';
+import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+const _maxPickerLinks = 20;
+const _fetchConcurrency = 4;
+
+class MultiSubscriptionPickerView extends ConsumerStatefulWidget {
+  const MultiSubscriptionPickerView({super.key});
+
+  @override
+  ConsumerState<MultiSubscriptionPickerView> createState() =>
+      _MultiSubscriptionPickerViewState();
+}
+
+class _MultiSubscriptionPickerViewState
+    extends ConsumerState<MultiSubscriptionPickerView> {
+  final _linksController = TextEditingController();
+  final _searchController = TextEditingController();
+  final _includeController = TextEditingController();
+  final _excludeController = TextEditingController();
+  final _labelController = TextEditingController(text: 'Clash Picker');
+
+  final _nodes = <PickerNode>[];
+  var _results = const <SubscriptionResult>[];
+  var _fetching = false;
+  var _completed = 0;
+  var _total = 0;
+  var _saving = false;
+  var _templateId = 'common';
+  var _options = const PickerOptions();
+  String? _error;
+
+  @override
+  void dispose() {
+    _linksController.dispose();
+    _searchController.dispose();
+    _includeController.dispose();
+    _excludeController.dispose();
+    _labelController.dispose();
+    super.dispose();
+  }
+
+  List<String> _parseLinks() {
+    final seen = <String>{};
+    final links = <String>[];
+    for (final part in _linksController.text.split(RegExp(r'[\r\n|]+'))) {
+      final link = part.trim();
+      if (link.isNotEmpty && seen.add(link)) {
+        links.add(link);
+      }
+    }
+    return links;
+  }
+
+  Future<SubscriptionResult> _fetchOne(int index, String url) async {
+    final uri = Uri.tryParse(url);
+    final host = uri == null || uri.host.isEmpty ? url : uri.host;
+    SubscriptionResult fail(String message, {int bytes = 0}) =>
+        SubscriptionResult(
+          index: index,
+          url: url,
+          host: host,
+          ok: false,
+          format: '',
+          nodes: const [],
+          warnings: const [],
+          bytes: bytes,
+          error: message,
+        );
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      return fail('无效链接');
+    }
+    try {
+      final response = await request
+          .getFileResponseForUrl(url)
+          .timeout(const Duration(seconds: 30));
+      final data = decompressUnlabeled(response.data ?? Uint8List(0));
+      final text = utf8.decode(data, allowMalformed: true);
+      final parsed = parseSubscriptionContent(text, fallbackName: host);
+      if (parsed.nodes.isEmpty) {
+        return fail(
+          parsed.warnings.isEmpty ? '未解析到可用节点' : parsed.warnings.join('；'),
+          bytes: data.length,
+        );
+      }
+      return SubscriptionResult(
+        index: index,
+        url: url,
+        host: host,
+        ok: true,
+        format: parsed.format,
+        nodes: parsed.nodes,
+        warnings: parsed.warnings,
+        bytes: data.length,
+      );
+    } catch (error) {
+      return fail(compactError(error));
+    }
+  }
+
+  Future<void> _fetch() async {
+    final l10n = context.appLocalizations;
+    final links = _parseLinks();
+    if (links.isEmpty) {
+      setState(() => _error = l10n.emptyTip(l10n.link));
+      return;
+    }
+    if (links.length > _maxPickerLinks) {
+      setState(() => _error = l10n.pickerLinksMax);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _fetching = true;
+      _completed = 0;
+      _total = links.length;
+      _results = const [];
+      _nodes.clear();
+    });
+    final results = List<SubscriptionResult?>.filled(links.length, null);
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final index = next;
+        if (index >= links.length) {
+          return;
+        }
+        next += 1;
+        final result = await _fetchOne(index, links[index]);
+        results[index] = result;
+        if (!mounted) {
+          return;
+        }
+        setState(() => _completed += 1);
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < _fetchConcurrency && i < links.length; i++) worker(),
+    ]);
+    if (!mounted) {
+      return;
+    }
+    final completed = results.nonNulls.toList();
+    setState(() {
+      _fetching = false;
+      _completed = links.length;
+      _results = completed;
+      _nodes
+        ..clear()
+        ..addAll([
+          for (final result in completed)
+            if (result.ok)
+              for (final proxy in result.nodes)
+                PickerNode(
+                  proxy: proxy,
+                  sourceLabel: result.host,
+                  selected: true,
+                ),
+        ]);
+      if (completed.every((result) => !result.ok)) {
+        _error = l10n.pickerFetchAllFailed;
+      }
+    });
+  }
+
+  RegExp? _tryRegex(String source) {
+    final pattern = source.trim();
+    if (pattern.isEmpty) {
+      return null;
+    }
+    try {
+      return RegExp(pattern, caseSensitive: false);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  String? _regexError(AppLocalizations l10n) {
+    for (final source in [
+      _includeController.text.trim(),
+      _excludeController.text.trim(),
+    ]) {
+      if (source.isEmpty) {
+        continue;
+      }
+      try {
+        RegExp(source, caseSensitive: false);
+      } on FormatException {
+        return l10n.pickerInvalidRegex(source);
+      }
+    }
+    return null;
+  }
+
+  List<PickerNode> _visibleNodes() {
+    final query = _searchController.text.trim().toLowerCase();
+    final include = _tryRegex(_includeController.text);
+    final exclude = _tryRegex(_excludeController.text);
+    return [
+      for (final node in _nodes)
+        if ((query.isEmpty ||
+                '${node.name} ${node.type} ${node.server} ${node.sourceLabel}'
+                    .toLowerCase()
+                    .contains(query)) &&
+            (include == null || include.hasMatch(node.name)) &&
+            (exclude == null || !exclude.hasMatch(node.name)))
+          node,
+    ];
+  }
+
+  void _updateOptions(PickerOptions options) {
+    setState(() => _options = options);
+  }
+
+  void _toggleNode(PickerNode node) {
+    setState(() => node.selected = !node.selected);
+  }
+
+  void _selectVisible(List<PickerNode> visible) {
+    setState(() {
+      for (final node in visible) {
+        node.selected = true;
+      }
+    });
+  }
+
+  void _clearSelection() {
+    setState(() {
+      for (final node in _nodes) {
+        node.selected = false;
+      }
+    });
+  }
+
+  Future<void> _pickTemplate() async {
+    final l10n = context.appLocalizations;
+    final templates = listPickerTemplates();
+    final selected = pickerTemplateById(_templateId);
+    final chosen = await showNestedSheet<PickerTemplate>(
+      context,
+      builder: (sheetContext) => SelectionSheet<PickerTemplate>(
+        title: l10n.pickerTemplate,
+        sections: [
+          SelectionSection(
+            label: l10n.pickerBuiltinGroup,
+            items: [
+              for (final template in templates)
+                if (template.group == 'builtin') template,
+            ],
+          ),
+          SelectionSection(
+            label: 'ACL4SSR',
+            items: [
+              for (final template in templates)
+                if (template.group == 'acl4ssr') template,
+            ],
+          ),
+        ],
+        labelBuilder: (template) => template.name,
+        subtitleBuilder: (_, template) => template.description,
+        selectedOf: (_) => selected,
+        onSelected: (template) => Navigator.of(sheetContext).pop(template),
+      ),
+    );
+    if (chosen != null && mounted) {
+      setState(() => _templateId = chosen.id);
+    }
+  }
+
+  Future<void> _generate() async {
+    final l10n = context.appLocalizations;
+    final selected = [
+      for (final node in _nodes)
+        if (node.selected) node,
+    ];
+    if (selected.isEmpty) {
+      setState(() => _error = l10n.pickerNoNodesSelected);
+      return;
+    }
+    final label = _labelController.text.trim().isEmpty
+        ? l10n.multiSubscriptionPicker
+        : _labelController.text.trim();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final String yaml;
+      try {
+        yaml = await generatePickerConfig(
+          selected,
+          templateId: _templateId,
+          options: _options,
+        );
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _error = userFacingErrorMessage(error, l10n);
+          });
+        }
+        return;
+      }
+      if (!mounted) {
+        return;
+      }
+      final profile = await ref
+          .read(profilesActionProvider.notifier)
+          .addProfileFromPicker(label: label, yaml: yaml);
+      if (profile == null) {
+        if (mounted) {
+          setState(() => _saving = false);
+        }
+        return;
+      }
+      dialogs.showBanner(l10n.pickerSaved(profile.realLabel));
+      if (mounted) {
+        Navigator.of(context).pop(profile);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = userFacingErrorMessage(error, l10n);
+        });
+      }
+    }
+  }
+
+  Widget _buildSwitchRow({
+    required String title,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return FormRow(
+      title: title,
+      onPressed: () => onChanged(!value),
+      trailing: Switch(value: value, onChanged: onChanged),
+    );
+  }
+
+  Widget _buildResults(BuildContext context) {
+    final scheme = context.colorScheme;
+    final caption = AppTextStyle.footnote
+        .of(context)
+        .copyWith(color: scheme.onSurfaceVariant);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          for (final result in _results)
+            Text(
+              result.ok
+                  ? context.appLocalizations.pickerResultOk(
+                      result.host,
+                      result.format,
+                      result.nodes.length,
+                    )
+                  : context.appLocalizations.pickerResultFailed(
+                      result.host,
+                      result.error ?? '',
+                    ),
+              style: result.ok
+                  ? caption
+                  : caption.copyWith(color: scheme.error),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNodeRow(PickerNode node) {
+    return DecorationListItem(
+      leading: Checkbox(
+        value: node.selected,
+        onChanged: (_) => _toggleNode(node),
+      ),
+      title: TooltipText(
+        text: Text(
+          node.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      subtitle: TooltipLabel(
+        '${node.type.toUpperCase()} · ${node.sourceLabel}',
+      ),
+      onPressed: () => _toggleNode(node),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    final visibleNodes = _visibleNodes();
+    final selectedCount = _nodes.where((node) => node.selected).length;
+    final currentTemplate = pickerTemplateById(_templateId);
+    final error = _error ?? _regexError(l10n);
+    return Scaffold(
+      title: l10n.multiSubscriptionPicker,
+      isLoading: _saving,
+      body: Builder(
+        builder: (context) {
+          final hint = AppTextStyle.footnote
+              .of(context)
+              .copyWith(color: context.colorScheme.onSurfaceVariant);
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: context.listInsets.page(
+                    top: context.sectionsTopPadding,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ErrorBanner(message: error),
+                      generateSection(
+                        title: l10n.pickerSubscriptionLinks,
+                        items: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                            child: TextFormField(
+                              controller: _linksController,
+                              minLines: 3,
+                              maxLines: 8,
+                              keyboardType: TextInputType.multiline,
+                              autocorrect: false,
+                              enableIMEPersonalizedLearning: false,
+                              decoration: InputDecoration(
+                                hintText: l10n.pickerSubscriptionLinksHint,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Row(
+                          spacing: 12,
+                          children: [
+                            FilledButton(
+                              onPressed: _fetching ? null : _fetch,
+                              child: Text(
+                                _fetching
+                                    ? l10n.pickerFetching
+                                    : l10n.pickerFetch,
+                              ),
+                            ),
+                            if (_fetching)
+                              Text(
+                                l10n.pickerFetchingProgress(
+                                  _completed,
+                                  _total,
+                                ),
+                                style: hint,
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (_results.isNotEmpty) _buildResults(context),
+                      if (_nodes.isNotEmpty) ...[
+                        generateSection(
+                          items: [
+                            FormRow(
+                              title: l10n.search,
+                              trailing: FormRowTextField(
+                                controller: _searchController,
+                                hintText: l10n.pickerSearchHint,
+                                autocorrect: false,
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            FormRow(
+                              title: l10n.pickerIncludeRegex,
+                              trailing: FormRowTextField(
+                                controller: _includeController,
+                                hintText: '.*',
+                                autocorrect: false,
+                                enableIMEPersonalizedLearning: false,
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            FormRow(
+                              title: l10n.pickerExcludeRegex,
+                              trailing: FormRowTextField(
+                                controller: _excludeController,
+                                hintText: '过期|剩余',
+                                autocorrect: false,
+                                enableIMEPersonalizedLearning: false,
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Row(
+                            children: [
+                              TextButton(
+                                onPressed: visibleNodes.isEmpty
+                                    ? null
+                                    : () => _selectVisible(visibleNodes),
+                                child: Text(l10n.pickerSelectVisible),
+                              ),
+                              TextButton(
+                                onPressed: _clearSelection,
+                                child: Text(l10n.pickerClearSelection),
+                              ),
+                              const Spacer(),
+                              Text(
+                                l10n.pickerSelectedCount(
+                                  selectedCount,
+                                  _nodes.length,
+                                ),
+                                style: hint,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      generateSection(
+                        items: [
+                          FormRow(
+                            title: l10n.pickerTemplate,
+                            trailing: Text(currentTemplate.name),
+                            onPressed: _pickTemplate,
+                          ),
+                          _buildSwitchRow(
+                            title: l10n.pickerEmoji,
+                            value: _options.emoji,
+                            onChanged: (value) => _updateOptions(
+                              _options.copyWith(emoji: value),
+                            ),
+                          ),
+                          _buildSwitchRow(
+                            title: l10n.pickerSkipCertVerify,
+                            value: _options.scv,
+                            onChanged: (value) => _updateOptions(
+                              _options.copyWith(scv: value),
+                            ),
+                          ),
+                          _buildSwitchRow(
+                            title: l10n.pickerUdp,
+                            value: _options.udp,
+                            onChanged: (value) => _updateOptions(
+                              _options.copyWith(udp: value),
+                            ),
+                          ),
+                          _buildSwitchRow(
+                            title: l10n.pickerSort,
+                            value: _options.sort,
+                            onChanged: (value) => _updateOptions(
+                              _options.copyWith(sort: value),
+                            ),
+                          ),
+                          _buildSwitchRow(
+                            title: l10n.pickerDoh,
+                            value: _options.doh,
+                            onChanged: (value) => _updateOptions(
+                              _options.copyWith(doh: value),
+                            ),
+                          ),
+                          _buildSwitchRow(
+                            title: l10n.pickerNodeListOnly,
+                            value: _options.nodeList,
+                            onChanged: (value) => _updateOptions(
+                              _options.copyWith(nodeList: value),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: FormRow(
+                          title: l10n.pickerProfileName,
+                          trailing: FormRowTextField(
+                            controller: _labelController,
+                            hintText: l10n.pickerProfileName,
+                            autocorrect: false,
+                            inputFormatters: TextInputLimits.limit(
+                              TextInputLimits.name,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_nodes.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: Text(
+                            l10n.pickerNodesEmpty,
+                            textAlign: TextAlign.center,
+                            style: hint,
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: FilledButton(
+                          onPressed: _saving || _fetching ? null : _generate,
+                          child: Text(l10n.pickerGenerate),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: context.listInsets.page(),
+                sliver: generateSliverSection<PickerNode>(
+                  title: visibleNodes.isEmpty ? null : l10n.nodes,
+                  items: visibleNodes,
+                  itemBuilder: _buildNodeRow,
+                  last: true,
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(height: 16 + context.bottomInset),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
