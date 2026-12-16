@@ -29,15 +29,31 @@ class PickerNode {
   int get port => int.tryParse('${proxy['port'] ?? ''}') ?? 0;
 }
 
+class SubscriptionTemplate {
+  final String id;
+  final String sourceLabel;
+  final Map<String, dynamic> config;
+  final Set<String> nodeNames;
+
+  const SubscriptionTemplate({
+    required this.id,
+    required this.sourceLabel,
+    required this.config,
+    required this.nodeNames,
+  });
+}
+
 class ParsedSubscription {
   final String format;
   final List<Map<String, dynamic>> nodes;
   final List<String> warnings;
+  final Map<String, dynamic>? config;
 
   const ParsedSubscription({
     required this.format,
     required this.nodes,
     required this.warnings,
+    this.config,
   });
 }
 
@@ -51,6 +67,7 @@ class SubscriptionResult {
   final List<String> warnings;
   final int bytes;
   final String? error;
+  final SubscriptionTemplate? template;
 
   const SubscriptionResult({
     required this.index,
@@ -62,6 +79,7 @@ class SubscriptionResult {
     required this.warnings,
     required this.bytes,
     this.error,
+    this.template,
   });
 }
 

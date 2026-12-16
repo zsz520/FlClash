@@ -31,10 +31,11 @@ class _MultiSubscriptionPickerViewState
   final _linksController = TextEditingController();
   final _searchController = TextEditingController();
   final _includeController = TextEditingController();
-  final _excludeController = TextEditingController();
+  final _excludeController = TextEditingController(text: '过期|剩余');
   final _labelController = TextEditingController(text: 'Clash Picker');
 
   final _nodes = <PickerNode>[];
+  final _subscriptionTemplates = <SubscriptionTemplate>[];
   var _results = const <SubscriptionResult>[];
   var _fetching = false;
   var _completed = 0;
@@ -99,6 +100,18 @@ class _MultiSubscriptionPickerViewState
           bytes: data.length,
         );
       }
+      final config = parsed.config;
+      final template = config == null
+          ? null
+          : SubscriptionTemplate(
+              id: 'sub:$index:$host',
+              sourceLabel: host,
+              config: config,
+              nodeNames: {
+                for (final node in parsed.nodes)
+                  '${node['name'] ?? ''}'.trim(),
+              },
+            );
       return SubscriptionResult(
         index: index,
         url: url,
@@ -108,6 +121,7 @@ class _MultiSubscriptionPickerViewState
         nodes: parsed.nodes,
         warnings: parsed.warnings,
         bytes: data.length,
+        template: template,
       );
     } catch (error) {
       return fail(compactError(error));
@@ -174,6 +188,21 @@ class _MultiSubscriptionPickerViewState
                   selected: true,
                 ),
         ]);
+      for (final node in _nodes) {
+        if (!_matchesRuleFilters(node)) {
+          node.selected = false;
+        }
+      }
+      _subscriptionTemplates
+        ..clear()
+        ..addAll([
+          for (final result in completed)
+            if (result.template != null) result.template!,
+        ]);
+      if (_templateId.startsWith('sub:') &&
+          !_subscriptionTemplates.any((item) => item.id == _templateId)) {
+        _templateId = 'common';
+      }
       if (completed.every((result) => !result.ok)) {
         _error = l10n.pickerFetchAllFailed;
       }
@@ -209,20 +238,62 @@ class _MultiSubscriptionPickerViewState
     return null;
   }
 
-  List<PickerNode> _visibleNodes() {
-    final query = _searchController.text.trim().toLowerCase();
+  bool _matchesRuleFilters(PickerNode node) {
     final include = _tryRegex(_includeController.text);
     final exclude = _tryRegex(_excludeController.text);
+    return (include == null || include.hasMatch(node.name)) &&
+        (exclude == null || !exclude.hasMatch(node.name));
+  }
+
+  void _handleRuleFilterChanged() {
+    setState(() {
+      for (final node in _nodes) {
+        if (!_matchesRuleFilters(node)) {
+          node.selected = false;
+        }
+      }
+    });
+  }
+
+  List<PickerNode> _visibleNodes() {
+    final query = _searchController.text.trim().toLowerCase();
     return [
       for (final node in _nodes)
-        if ((query.isEmpty ||
+        if (_matchesRuleFilters(node) &&
+            (query.isEmpty ||
                 '${node.name} ${node.type} ${node.server} ${node.sourceLabel}'
                     .toLowerCase()
-                    .contains(query)) &&
-            (include == null || include.hasMatch(node.name)) &&
-            (exclude == null || !exclude.hasMatch(node.name)))
+                    .contains(query)))
           node,
     ];
+  }
+
+  List<PickerTemplate> _subscriptionTemplateOptions(AppLocalizations l10n) {
+    return [
+      for (final template in _subscriptionTemplates)
+        PickerTemplate(
+          id: template.id,
+          name: l10n.pickerSubscriptionTemplate(template.sourceLabel),
+          description: l10n.pickerSubscriptionTemplateDesc,
+          group: 'subscription',
+        ),
+    ];
+  }
+
+  PickerTemplate _templateView(String id, AppLocalizations l10n) {
+    if (id.startsWith('sub:')) {
+      for (final template in _subscriptionTemplates) {
+        if (template.id == id) {
+          return PickerTemplate(
+            id: template.id,
+            name: l10n.pickerSubscriptionTemplate(template.sourceLabel),
+            description: l10n.pickerSubscriptionTemplateDesc,
+            group: 'subscription',
+          );
+        }
+      }
+    }
+    return pickerTemplateById(id);
   }
 
   void _updateOptions(PickerOptions options) {
@@ -251,11 +322,25 @@ class _MultiSubscriptionPickerViewState
 
   Future<void> _pickTemplate() async {
     final l10n = context.appLocalizations;
-    final templates = await listPickerTemplates();
+    final builtInAndAcl = await listPickerTemplates();
     if (!mounted) {
       return;
     }
-    final selected = pickerTemplateById(_templateId);
+    final templates = [
+      ..._subscriptionTemplateOptions(l10n),
+      ...builtInAndAcl,
+    ];
+    PickerTemplate selected = templates.first;
+    for (final template in templates) {
+      if (template.id == _templateId) {
+        selected = template;
+        break;
+      }
+    }
+    final subscriptionTemplates = [
+      for (final template in templates)
+        if (template.group == 'subscription') template,
+    ];
     final chosen = await showNestedSheet<PickerTemplate>(
       context,
       builder: (sheetContext) => SelectionSheet<PickerTemplate>(
@@ -269,6 +354,12 @@ class _MultiSubscriptionPickerViewState
             ],
             subtitleBuilder: (_, template) => template.description,
           ),
+          if (subscriptionTemplates.isNotEmpty)
+            SelectionSection(
+              label: l10n.pickerSubscriptionGroup,
+              items: subscriptionTemplates,
+              subtitleBuilder: (_, template) => template.description,
+            ),
           SelectionSection(
             label: 'ACL4SSR',
             items: [
@@ -292,11 +383,20 @@ class _MultiSubscriptionPickerViewState
     final l10n = context.appLocalizations;
     final selected = [
       for (final node in _nodes)
-        if (node.selected) node,
+        if (node.selected && _matchesRuleFilters(node)) node,
     ];
     if (selected.isEmpty) {
       setState(() => _error = l10n.pickerNoNodesSelected);
       return;
+    }
+    SubscriptionTemplate? subscriptionTemplate;
+    if (_templateId.startsWith('sub:')) {
+      for (final template in _subscriptionTemplates) {
+        if (template.id == _templateId) {
+          subscriptionTemplate = template;
+          break;
+        }
+      }
     }
     final label = _labelController.text.trim().isEmpty
         ? l10n.multiSubscriptionPicker
@@ -312,6 +412,7 @@ class _MultiSubscriptionPickerViewState
           selected,
           templateId: _templateId,
           options: _options,
+          subscriptionTemplate: subscriptionTemplate,
         );
       } catch (error) {
         if (mounted) {
@@ -417,7 +518,7 @@ class _MultiSubscriptionPickerViewState
     final l10n = context.appLocalizations;
     final visibleNodes = _visibleNodes();
     final selectedCount = _nodes.where((node) => node.selected).length;
-    final currentTemplate = pickerTemplateById(_templateId);
+    final currentTemplate = _templateView(_templateId, l10n);
     final error = _error ?? _regexError(l10n);
     return Scaffold(
       title: l10n.multiSubscriptionPicker,
@@ -501,7 +602,7 @@ class _MultiSubscriptionPickerViewState
                                 hintText: '.*',
                                 autocorrect: false,
                                 enableIMEPersonalizedLearning: false,
-                                onChanged: (_) => setState(() {}),
+                                onChanged: (_) => _handleRuleFilterChanged(),
                               ),
                             ),
                             FormRow(
@@ -511,7 +612,7 @@ class _MultiSubscriptionPickerViewState
                                 hintText: '过期|剩余',
                                 autocorrect: false,
                                 enableIMEPersonalizedLearning: false,
-                                onChanged: (_) => setState(() {}),
+                                onChanged: (_) => _handleRuleFilterChanged(),
                               ),
                             ),
                           ],

@@ -1570,5 +1570,8 @@
   "pickerNodesEmpty": "Узлов пока нет. Вставьте ссылки подписок выше и получите их.",
   "pickerGenerate": "Создать и сохранить профиль",
   "pickerNoNodesSelected": "Сначала получите подписки и выберите хотя бы один узел",
-  "pickerSaved": "Профиль сохранён: {name}"
+  "pickerSaved": "Профиль сохранён: {name}",
+  "pickerSubscriptionTemplate": "Встроенный шаблон {host}",
+  "pickerSubscriptionTemplateDesc": "Использовать группы прокси и правила из этой подписки.",
+  "pickerSubscriptionGroup": "Шаблоны подписок"
 }

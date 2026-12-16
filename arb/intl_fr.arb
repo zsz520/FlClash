@@ -1570,5 +1570,8 @@
   "pickerNodesEmpty": "Aucun nœud. Collez les liens d'abonnement ci-dessus et récupérez-les d'abord.",
   "pickerGenerate": "Générer et enregistrer le profil",
   "pickerNoNodesSelected": "Récupérez d'abord les abonnements et sélectionnez au moins un nœud",
-  "pickerSaved": "Profil enregistré : {name}"
+  "pickerSaved": "Profil enregistré : {name}",
+  "pickerSubscriptionTemplate": "Modèle intégré de {host}",
+  "pickerSubscriptionTemplateDesc": "Utiliser les groupes de proxy et les règles fournis avec cet abonnement.",
+  "pickerSubscriptionGroup": "Modèles d'abonnement"
 }

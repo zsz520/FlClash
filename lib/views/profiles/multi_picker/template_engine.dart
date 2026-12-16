@@ -890,6 +890,72 @@ Future<List<String>> _rulesetPayload(
   return payload;
 }
 
+String _sanitizeRegex(String pattern) {
+  const classEscapes = {'w', 'W', 'd', 'D', 's', 'S'};
+  bool isClassEscapeAt(int index) {
+    if (index < 0 || index + 1 >= pattern.length) {
+      return false;
+    }
+    if (pattern[index] != '\\') {
+      return false;
+    }
+    if (!classEscapes.contains(pattern[index + 1])) {
+      return false;
+    }
+    var slashes = 0;
+    var cursor = index - 1;
+    while (cursor >= 0 && pattern[cursor] == '\\') {
+      slashes += 1;
+      cursor -= 1;
+    }
+    return slashes.isEven;
+  }
+
+  final out = StringBuffer();
+  var inClass = false;
+  var index = 0;
+  while (index < pattern.length) {
+    final char = pattern[index];
+    if (char == '\\' && index + 1 < pattern.length) {
+      out
+        ..write(char)
+        ..write(pattern[index + 1]);
+      index += 2;
+      continue;
+    }
+    if (char == '[' && !inClass) {
+      inClass = true;
+      out.write(char);
+      index += 1;
+      continue;
+    }
+    if (char == ']' && inClass) {
+      inClass = false;
+      out.write(char);
+      index += 1;
+      continue;
+    }
+    if (inClass &&
+        char == '-' &&
+        (isClassEscapeAt(index - 2) || isClassEscapeAt(index + 1))) {
+      out.write(r'\-');
+      index += 1;
+      continue;
+    }
+    out.write(char);
+    index += 1;
+  }
+  return out.toString();
+}
+
+bool _isRegexRuleType(String type) {
+  final upper = type.toUpperCase();
+  return upper == 'URL-REGEX' ||
+      upper == 'DOMAIN-REGEX' ||
+      upper == 'PROCESS-PATH-REGEX' ||
+      upper == 'PROCESS-NAME-REGEX';
+}
+
 List<String> _inlineRulesFromSpec(String ruleText, String group) {
   final rule = ruleText.trim();
   if (rule.isEmpty) {
@@ -901,7 +967,10 @@ List<String> _inlineRulesFromSpec(String ruleText, String group) {
   }
   final parts = rule.split(',').map((part) => part.trim()).toList();
   if (parts.length >= 2 && _inlineRuleTypes.contains(parts[0].toUpperCase())) {
-    return [[parts[0], parts[1], group, ...parts.sublist(2)].join(',')];
+    final value = _isRegexRuleType(parts[0])
+        ? _sanitizeRegex(parts[1])
+        : parts[1];
+    return [[parts[0], value, group, ...parts.sublist(2)].join(',')];
   }
   return ['$rule,$group'];
 }
@@ -953,7 +1022,14 @@ List<String> _rulesFromPayload(
     if (parts.length < 2) {
       continue;
     }
-    if (parts.length >= 3 && parts[2].toLowerCase() == 'no-resolve') {
+    if (_isRegexRuleType(parts[0])) {
+      rules.add([
+        parts[0],
+        _sanitizeRegex(parts[1]),
+        group,
+        ...parts.sublist(2),
+      ].join(','));
+    } else if (parts.length >= 3 && parts[2].toLowerCase() == 'no-resolve') {
       rules.add('${parts[0]},${parts[1]},$group,no-resolve');
     } else {
       rules.add('$rule,$group');
@@ -1171,12 +1247,16 @@ Future<Map<String, dynamic>> _buildAclTemplate(
   return {'proxy-groups': groups, 'rules': deduped};
 }
 
-List<Map<String, dynamic>> _buildProxies(
+({
+  List<Map<String, dynamic>> proxies,
+  Map<String, String> renamed,
+}) _buildProxies(
   List<PickerNode> nodes,
   PickerOptions options,
   Set<String> usedNames,
 ) {
   final proxies = <Map<String, dynamic>>[];
+  final renamed = <String, String>{};
   for (final node in nodes) {
     final raw = node.proxy;
     final type = '${raw['type'] ?? ''}'.trim();
@@ -1188,7 +1268,8 @@ List<Map<String, dynamic>> _buildProxies(
     if (port == null) {
       throw MessageException('节点 ${node.name} 的端口无效');
     }
-    var baseName = node.name.trim();
+    final originalName = node.name.trim();
+    var baseName = originalName;
     if (baseName.isEmpty) {
       baseName = '${type.toUpperCase()} $server:$port';
     }
@@ -1196,13 +1277,14 @@ List<Map<String, dynamic>> _buildProxies(
       baseName = _addRegionEmoji(baseName);
     }
     final name = _uniqueName(baseName, node.sourceLabel, usedNames);
+    renamed['${node.sourceLabel}\u0000$originalName'] = name;
     final proxy = Map<String, dynamic>.from(raw);
     proxy['name'] = name;
     proxy['port'] = port;
     proxies.add(proxy);
   }
   _applyProxyOptions(proxies, options);
-  return proxies;
+  return (proxies: proxies, renamed: renamed);
 }
 
 void _applyProxyOptions(
@@ -1245,17 +1327,139 @@ void _applyProxyOptions(
   }
 }
 
+Object? _deepCopy(Object? value) {
+  if (value is Map) {
+    return <String, dynamic>{
+      for (final entry in value.entries)
+        '${entry.key}': _deepCopy(entry.value),
+    };
+  }
+  if (value is List) {
+    return [for (final item in value) _deepCopy(item)];
+  }
+  return value;
+}
+
+Set<String> _subscriptionGroupNames(Map<String, dynamic> config) {
+  final groups = config['proxy-groups'];
+  if (groups is! List) {
+    return const {};
+  }
+  return {
+    for (final group in groups)
+      if (group is Map && '${group['name'] ?? ''}'.trim().isNotEmpty)
+        '${group['name']}'.trim(),
+  };
+}
+
+Map<String, dynamic> _buildSubscriptionConfig(
+  Map<String, dynamic> template,
+  SubscriptionTemplate subscription,
+  List<Map<String, dynamic>> proxies,
+  Map<String, String> renamed,
+) {
+  final config = _deepCopy(template) as Map<String, dynamic>;
+  final selectedNames = [for (final proxy in proxies) proxy['name'] as String];
+  final source = subscription.sourceLabel;
+  final originalNames = subscription.nodeNames;
+  config.remove('proxy-providers');
+  config['proxies'] = proxies;
+  final rawGroups = config['proxy-groups'];
+  final groups = <Map<String, dynamic>>[];
+  if (rawGroups is List) {
+    for (final raw in rawGroups) {
+      if (raw is! Map) {
+        continue;
+      }
+      final group = _deepCopy(raw) as Map<String, dynamic>;
+      final mapped = <String>[];
+      final seen = <String>{};
+      void add(String name) {
+        if (name.isNotEmpty && seen.add(name)) {
+          mapped.add(name);
+        }
+      }
+
+      var carriesNodes = false;
+      final rawProxies = group['proxies'];
+      if (rawProxies is List) {
+        for (final item in rawProxies) {
+          final entry = '$item';
+          final renamedName = renamed['$source\u0000$entry'];
+          if (renamedName != null) {
+            carriesNodes = true;
+            add(renamedName);
+          } else if (originalNames.contains(entry)) {
+            carriesNodes = true;
+          } else {
+            add(entry);
+          }
+        }
+      }
+      if (group.containsKey('use') ||
+          group['include-all'] == true ||
+          group['include-all-proxies'] == true ||
+          group['include-all-providers'] == true) {
+        group
+          ..remove('use')
+          ..remove('include-all')
+          ..remove('include-all-proxies')
+          ..remove('include-all-providers');
+        carriesNodes = true;
+      }
+      if (carriesNodes) {
+        for (final name in selectedNames) {
+          add(name);
+        }
+      }
+      if (mapped.isEmpty) {
+        for (final name in selectedNames) {
+          add(name);
+        }
+        if (mapped.isEmpty) {
+          add('DIRECT');
+        }
+      }
+      group['proxies'] = mapped;
+      groups.add(group);
+    }
+  }
+  if (groups.isEmpty) {
+    final fallback = _builtinTemplate('minimal', selectedNames);
+    config['proxy-groups'] = fallback['proxy-groups'];
+  } else {
+    config['proxy-groups'] = groups;
+  }
+  final rules = config['rules'];
+  if (rules is! List || rules.isEmpty) {
+    final fallback = _builtinTemplate('minimal', selectedNames);
+    config['rules'] = fallback['rules'];
+  }
+  return config;
+}
+
 Future<String> generatePickerConfig(
   List<PickerNode> nodes, {
   required String templateId,
   PickerOptions options = const PickerOptions(),
+  SubscriptionTemplate? subscriptionTemplate,
 }) async {
   if (nodes.isEmpty) {
     throw const MessageException('请至少选择一个节点');
   }
+  final isSubscription = templateId.startsWith('sub:');
+  final Map<String, dynamic>? subscriptionConfig = isSubscription
+      ? subscriptionTemplate?.config
+      : null;
+  if (isSubscription &&
+      (subscriptionTemplate == null || subscriptionConfig == null)) {
+    throw const MessageException('订阅自带模板不可用，请重新拉取订阅');
+  }
   String? iniText;
   Set<String> templateGroupNames;
-  if (templateId.startsWith('acl4ssr:')) {
+  if (isSubscription) {
+    templateGroupNames = _subscriptionGroupNames(subscriptionConfig!);
+  } else if (templateId.startsWith('acl4ssr:')) {
     final filename = templateId.substring('acl4ssr:'.length);
     iniText = await _loadIni(filename);
     templateGroupNames = _collectGroupNames(_parseIni(iniText)).toSet();
@@ -1263,11 +1467,19 @@ Future<String> generatePickerConfig(
     templateGroupNames = _builtinGroupNames(templateId);
   }
   final usedNames = <String>{..._reservedNames, ...templateGroupNames};
-  final proxies = _buildProxies(nodes, options, usedNames);
+  final built = _buildProxies(nodes, options, usedNames);
+  final proxies = built.proxies;
   final proxyNames = [for (final proxy in proxies) proxy['name'] as String];
   final Map<String, dynamic> config;
   if (options.nodeList) {
     config = {'proxies': proxies};
+  } else if (isSubscription) {
+    config = _buildSubscriptionConfig(
+      subscriptionConfig!,
+      subscriptionTemplate!,
+      proxies,
+      built.renamed,
+    );
   } else {
     final Map<String, dynamic> parts;
     if (iniText != null) {

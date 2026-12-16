@@ -1570,5 +1570,8 @@
   "pickerNodesEmpty": "还没有节点，先在上方粘贴订阅链接并拉取",
   "pickerGenerate": "生成并保存配置",
   "pickerNoNodesSelected": "请先拉取订阅并选择至少一个节点",
-  "pickerSaved": "已保存配置：{name}"
+  "pickerSaved": "已保存配置：{name}",
+  "pickerSubscriptionTemplate": "{host} 自带模板",
+  "pickerSubscriptionTemplateDesc": "使用该订阅自带的代理组和规则。",
+  "pickerSubscriptionGroup": "订阅自带模板"
 }

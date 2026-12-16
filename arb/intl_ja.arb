@@ -1570,5 +1570,8 @@
   "pickerNodesEmpty": "ノードがありません。上にサブスクリプションリンクを貼り付けて取得してください。",
   "pickerGenerate": "生成してプロファイルを保存",
   "pickerNoNodesSelected": "先にサブスクリプションを取得し、ノードを1つ以上選択してください",
-  "pickerSaved": "プロファイルを保存しました：{name}"
+  "pickerSaved": "プロファイルを保存しました：{name}",
+  "pickerSubscriptionTemplate": "{host} 内蔵テンプレート",
+  "pickerSubscriptionTemplateDesc": "このサブスクリプションに含まれるプロキシグループとルールを使用します。",
+  "pickerSubscriptionGroup": "サブスクリプション内蔵テンプレート"
 }

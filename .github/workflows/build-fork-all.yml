@@ -89,7 +89,7 @@ jobs:
       - name: Build Android APKs
         env:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
-        run: dart tool/package.dart android -v
+        run: dart tool/package.dart android --env stable -v
 
       - name: Upload Android APKs
         uses: actions/upload-artifact@v4
@@ -160,7 +160,7 @@ jobs:
         run: dart format lib/views/profiles/multi_picker
 
       - name: Build Windows x64 packages
-        run: dart tool/package.dart windows --targets exe,zip -v
+        run: dart tool/package.dart windows --env stable --targets exe,zip -v
 
       - name: Upload Windows x64 packages
         uses: actions/upload-artifact@v4
@@ -240,7 +240,7 @@ jobs:
         run: dart format lib/views/profiles/multi_picker
 
       - name: Build Windows ARM64 packages
-        run: dart tool/package.dart windows --arch arm64 --targets exe,zip -v
+        run: dart tool/package.dart windows --arch arm64 --env stable --targets exe,zip -v
 
       - name: Upload Windows ARM64 packages
         uses: actions/upload-artifact@v4

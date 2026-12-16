@@ -1570,5 +1570,8 @@
   "pickerNodesEmpty": "Aún no hay nodos. Pega los enlaces de suscripción arriba y obténlos primero.",
   "pickerGenerate": "Generar y guardar perfil",
   "pickerNoNodesSelected": "Obtén primero las suscripciones y selecciona al menos un nodo",
-  "pickerSaved": "Perfil guardado: {name}"
+  "pickerSaved": "Perfil guardado: {name}",
+  "pickerSubscriptionTemplate": "Plantilla integrada de {host}",
+  "pickerSubscriptionTemplateDesc": "Usar los grupos de proxy y reglas incluidos en esta suscripción.",
+  "pickerSubscriptionGroup": "Plantillas de suscripción"
 }

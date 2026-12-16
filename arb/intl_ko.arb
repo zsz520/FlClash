@@ -1570,5 +1570,8 @@
   "pickerNodesEmpty": "아직 노드가 없습니다. 위에 구독 링크를 붙여넣고 먼저 가져오세요.",
   "pickerGenerate": "프로필 생성 및 저장",
   "pickerNoNodesSelected": "먼저 구독을 가져오고 노드를 하나 이상 선택하세요",
-  "pickerSaved": "프로필 저장됨: {name}"
+  "pickerSaved": "프로필 저장됨: {name}",
+  "pickerSubscriptionTemplate": "{host} 내장 템플릿",
+  "pickerSubscriptionTemplateDesc": "이 구독에 포함된 프록시 그룹과 규칙을 사용합니다.",
+  "pickerSubscriptionGroup": "구독 내장 템플릿"
 }

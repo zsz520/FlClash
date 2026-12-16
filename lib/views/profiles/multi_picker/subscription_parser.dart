@@ -955,7 +955,12 @@ ParsedSubscription? _tryParseClash(String text) {
   if (nodes.isEmpty) {
     return null;
   }
-  return ParsedSubscription(format: 'clash', nodes: nodes, warnings: const []);
+  return ParsedSubscription(
+    format: 'clash',
+    nodes: nodes,
+    warnings: const [],
+    config: data is Map<String, dynamic> ? data : null,
+  );
 }
 
 ParsedSubscription parseSubscriptionContent(
@@ -993,6 +998,7 @@ ParsedSubscription parseSubscriptionContent(
         format: 'base64',
         nodes: decodedClash.nodes,
         warnings: decodedClash.warnings,
+        config: decodedClash.config,
       );
     }
     if (!_nodeSchemePattern.hasMatch(decoded)) {

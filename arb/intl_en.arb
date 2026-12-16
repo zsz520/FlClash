@@ -1781,5 +1781,9 @@
   "pickerGenerate": "Generate and save profile",
   "pickerNoNodesSelected": "Fetch subscriptions and select at least one node first",
   "pickerSaved": "Profile saved: {name}",
-  "@pickerSaved": {"placeholders": {"name": {}}}
+  "@pickerSaved": {"placeholders": {"name": {}}},
+  "pickerSubscriptionTemplate": "{host} built-in template",
+  "@pickerSubscriptionTemplate": {"placeholders": {"host": {}}},
+  "pickerSubscriptionTemplateDesc": "Use the proxy groups and rules bundled with this subscription.",
+  "pickerSubscriptionGroup": "Subscription templates"
 }
