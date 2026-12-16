@@ -1573,5 +1573,10 @@
   "pickerSaved": "已保存配置：{name}",
   "pickerSubscriptionTemplate": "{host} 自带模板",
   "pickerSubscriptionTemplateDesc": "使用该订阅自带的代理组和规则。",
-  "pickerSubscriptionGroup": "订阅自带模板"
+  "pickerSubscriptionGroup": "订阅自带模板",
+  "pickerUpdatable": "可更新配置（更新时重新生成）",
+  "pickerUpdatableDesc": "更新时重新拉取订阅，并按相同节点、模板和备注重新生成配置。",
+  "pickerCustomRemark": "自定义来源备注",
+  "pickerRemarkHint": "备注，如 BME",
+  "pickerAppendRemark": "节点名后追加来源备注"
 }

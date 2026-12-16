@@ -1785,5 +1785,10 @@
   "pickerSubscriptionTemplate": "{host} built-in template",
   "@pickerSubscriptionTemplate": {"placeholders": {"host": {}}},
   "pickerSubscriptionTemplateDesc": "Use the proxy groups and rules bundled with this subscription.",
-  "pickerSubscriptionGroup": "Subscription templates"
+  "pickerSubscriptionGroup": "Subscription templates",
+  "pickerUpdatable": "Updatable profile (regenerate on update)",
+  "pickerUpdatableDesc": "Updating re-fetches the subscriptions and regenerates the config with the same nodes, template and remarks.",
+  "pickerCustomRemark": "Custom source remarks",
+  "pickerRemarkHint": "Remark, e.g. BME",
+  "pickerAppendRemark": "Append source remark to node names"
 }

@@ -1573,5 +1573,10 @@
   "pickerSaved": "Perfil guardado: {name}",
   "pickerSubscriptionTemplate": "Plantilla integrada de {host}",
   "pickerSubscriptionTemplateDesc": "Usar los grupos de proxy y reglas incluidos en esta suscripción.",
-  "pickerSubscriptionGroup": "Plantillas de suscripción"
+  "pickerSubscriptionGroup": "Plantillas de suscripción",
+  "pickerUpdatable": "Perfil actualizable (se regenera al actualizar)",
+  "pickerUpdatableDesc": "Al actualizar se vuelven a obtener las suscripciones y se regenera la configuración con los mismos nodos, plantilla y notas.",
+  "pickerCustomRemark": "Notas personalizadas por origen",
+  "pickerRemarkHint": "Nota, p. ej. BME",
+  "pickerAppendRemark": "Añadir la nota del origen a los nombres de nodos"
 }

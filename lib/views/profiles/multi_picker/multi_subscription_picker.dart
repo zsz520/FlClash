@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/error_message.dart';
 import 'package:fl_clash/features/form/form.dart';
@@ -8,7 +5,7 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/profiles/multi_picker/picker_models.dart';
-import 'package:fl_clash/views/profiles/multi_picker/subscription_parser.dart';
+import 'package:fl_clash/views/profiles/multi_picker/picker_recipe.dart';
 import 'package:fl_clash/views/profiles/multi_picker/template_engine.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +33,7 @@ class _MultiSubscriptionPickerViewState
 
   final _nodes = <PickerNode>[];
   final _subscriptionTemplates = <SubscriptionTemplate>[];
+  final _remarkControllers = <String, TextEditingController>{};
   var _results = const <SubscriptionResult>[];
   var _fetching = false;
   var _completed = 0;
@@ -43,6 +41,9 @@ class _MultiSubscriptionPickerViewState
   var _saving = false;
   var _templateId = 'common';
   var _options = const PickerOptions();
+  var _updatable = true;
+  var _customRemarks = false;
+  var _appendRemark = false;
   String? _error;
 
   @override
@@ -52,6 +53,9 @@ class _MultiSubscriptionPickerViewState
     _includeController.dispose();
     _excludeController.dispose();
     _labelController.dispose();
+    for (final controller in _remarkControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -67,65 +71,29 @@ class _MultiSubscriptionPickerViewState
     return links;
   }
 
-  Future<SubscriptionResult> _fetchOne(int index, String url) async {
-    final uri = Uri.tryParse(url);
-    final host = uri == null || uri.host.isEmpty ? url : uri.host;
-    SubscriptionResult fail(String message, {int bytes = 0}) =>
-        SubscriptionResult(
-          index: index,
-          url: url,
-          host: host,
-          ok: false,
-          format: '',
-          nodes: const [],
-          warnings: const [],
-          bytes: bytes,
-          error: message,
-        );
-    if (uri == null ||
-        (uri.scheme != 'http' && uri.scheme != 'https') ||
-        uri.host.isEmpty) {
-      return fail('无效链接');
+  List<String> _resultHosts() {
+    final seen = <String>{};
+    return [
+      for (final result in _results)
+        if (result.ok && seen.add(result.host)) result.host,
+    ];
+  }
+
+  TextEditingController _remarkControllerFor(String host) =>
+      _remarkControllers.putIfAbsent(host, TextEditingController.new);
+
+  Map<String, String> _collectRemarks() {
+    if (!_customRemarks) {
+      return const {};
     }
-    try {
-      final response = await request
-          .getFileResponseForUrl(url)
-          .timeout(const Duration(seconds: 30));
-      final data = decompressUnlabeled(response.data ?? Uint8List(0));
-      final text = utf8.decode(data, allowMalformed: true);
-      final parsed = parseSubscriptionContent(text, fallbackName: host);
-      if (parsed.nodes.isEmpty) {
-        return fail(
-          parsed.warnings.isEmpty ? '未解析到可用节点' : parsed.warnings.join('；'),
-          bytes: data.length,
-        );
+    final remarks = <String, String>{};
+    for (final host in _resultHosts()) {
+      final remark = _remarkControllers[host]?.text.trim() ?? '';
+      if (remark.isNotEmpty) {
+        remarks[host] = remark;
       }
-      final config = parsed.config;
-      final template = config == null
-          ? null
-          : SubscriptionTemplate(
-              id: 'sub:$index:$host',
-              sourceLabel: host,
-              config: config,
-              nodeNames: {
-                for (final node in parsed.nodes)
-                  '${node['name'] ?? ''}'.trim(),
-              },
-            );
-      return SubscriptionResult(
-        index: index,
-        url: url,
-        host: host,
-        ok: true,
-        format: parsed.format,
-        nodes: parsed.nodes,
-        warnings: parsed.warnings,
-        bytes: data.length,
-        template: template,
-      );
-    } catch (error) {
-      return fail(compactError(error));
     }
+    return remarks;
   }
 
   Future<void> _fetch() async {
@@ -156,7 +124,7 @@ class _MultiSubscriptionPickerViewState
           return;
         }
         next += 1;
-        final result = await _fetchOne(index, links[index]);
+        final result = await fetchPickerSubscription(index, links[index]);
         results[index] = result;
         if (!mounted) {
           return;
@@ -401,6 +369,8 @@ class _MultiSubscriptionPickerViewState
     final label = _labelController.text.trim().isEmpty
         ? l10n.multiSubscriptionPicker
         : _labelController.text.trim();
+    final links = _parseLinks();
+    final remarks = _collectRemarks();
     setState(() {
       _saving = true;
       _error = null;
@@ -413,6 +383,8 @@ class _MultiSubscriptionPickerViewState
           templateId: _templateId,
           options: _options,
           subscriptionTemplate: subscriptionTemplate,
+          sourceRemarks: remarks,
+          appendSourceRemark: _appendRemark,
         );
       } catch (error) {
         if (mounted) {
@@ -426,9 +398,25 @@ class _MultiSubscriptionPickerViewState
       if (!mounted) {
         return;
       }
+      final recipe = _updatable && links.isNotEmpty
+          ? PickerRecipe(
+              links: links,
+              selected: [
+                for (final node in selected)
+                  PickerRecipeNode(
+                    source: node.sourceLabel,
+                    name: node.name.trim(),
+                  ),
+              ],
+              templateId: _templateId,
+              options: _options,
+              remarks: remarks,
+              appendRemark: _appendRemark,
+            )
+          : null;
       final profile = await ref
           .read(profilesActionProvider.notifier)
-          .addProfileFromPicker(label: label, yaml: yaml);
+          .addProfileFromPicker(label: label, yaml: yaml, recipe: recipe);
       if (profile == null) {
         if (mounted) {
           setState(() => _saving = false);
@@ -693,6 +681,43 @@ class _MultiSubscriptionPickerViewState
                             ),
                           ),
                         ],
+                      ),
+                      generateSection(
+                        items: [
+                          _buildSwitchRow(
+                            title: l10n.pickerUpdatable,
+                            value: _updatable,
+                            onChanged: (value) =>
+                                setState(() => _updatable = value),
+                          ),
+                          _buildSwitchRow(
+                            title: l10n.pickerCustomRemark,
+                            value: _customRemarks,
+                            onChanged: (value) =>
+                                setState(() => _customRemarks = value),
+                          ),
+                          if (_customRemarks && _results.isNotEmpty)
+                            for (final host in _resultHosts())
+                              FormRow(
+                                title: host,
+                                trailing: FormRowTextField(
+                                  controller: _remarkControllerFor(host),
+                                  hintText: l10n.pickerRemarkHint,
+                                  autocorrect: false,
+                                  enableIMEPersonalizedLearning: false,
+                                  inputFormatters: TextInputLimits.limit(
+                                    TextInputLimits.name,
+                                  ),
+                                ),
+                              ),
+                          _buildSwitchRow(
+                            title: l10n.pickerAppendRemark,
+                            value: _appendRemark,
+                            onChanged: (value) =>
+                                setState(() => _appendRemark = value),
+                          ),
+                        ],
+                        footer: l10n.pickerUpdatableDesc,
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: 12),

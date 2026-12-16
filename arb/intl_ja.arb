@@ -1573,5 +1573,10 @@
   "pickerSaved": "プロファイルを保存しました：{name}",
   "pickerSubscriptionTemplate": "{host} 内蔵テンプレート",
   "pickerSubscriptionTemplateDesc": "このサブスクリプションに含まれるプロキシグループとルールを使用します。",
-  "pickerSubscriptionGroup": "サブスクリプション内蔵テンプレート"
+  "pickerSubscriptionGroup": "サブスクリプション内蔵テンプレート",
+  "pickerUpdatable": "更新可能なプロファイル（更新時に再生成）",
+  "pickerUpdatableDesc": "更新時にサブスクリプションを再取得し、同じノード・テンプレート・メモで設定を再生成します。",
+  "pickerCustomRemark": "ソースごとのメモをカスタマイズ",
+  "pickerRemarkHint": "メモ（例：BME）",
+  "pickerAppendRemark": "ノード名の後にソースメモを追加"
 }

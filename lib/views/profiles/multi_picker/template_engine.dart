@@ -1253,8 +1253,10 @@ Future<Map<String, dynamic>> _buildAclTemplate(
 }) _buildProxies(
   List<PickerNode> nodes,
   PickerOptions options,
-  Set<String> usedNames,
-) {
+  Set<String> usedNames, {
+  Map<String, String> sourceRemarks = const {},
+  bool appendSourceRemark = false,
+}) {
   final proxies = <Map<String, dynamic>>[];
   final renamed = <String, String>{};
   for (final node in nodes) {
@@ -1275,6 +1277,12 @@ Future<Map<String, dynamic>> _buildAclTemplate(
     }
     if (options.emoji) {
       baseName = _addRegionEmoji(baseName);
+    }
+    if (appendSourceRemark) {
+      final remark = sourceRemarks[node.sourceLabel]?.trim() ?? '';
+      if (remark.isNotEmpty) {
+        baseName = '$baseName [$remark]';
+      }
     }
     final name = _uniqueName(baseName, node.sourceLabel, usedNames);
     renamed['${node.sourceLabel}\u0000$originalName'] = name;
@@ -1443,6 +1451,8 @@ Future<String> generatePickerConfig(
   required String templateId,
   PickerOptions options = const PickerOptions(),
   SubscriptionTemplate? subscriptionTemplate,
+  Map<String, String> sourceRemarks = const {},
+  bool appendSourceRemark = false,
 }) async {
   if (nodes.isEmpty) {
     throw const MessageException('请至少选择一个节点');
@@ -1467,7 +1477,13 @@ Future<String> generatePickerConfig(
     templateGroupNames = _builtinGroupNames(templateId);
   }
   final usedNames = <String>{..._reservedNames, ...templateGroupNames};
-  final built = _buildProxies(nodes, options, usedNames);
+  final built = _buildProxies(
+    nodes,
+    options,
+    usedNames,
+    sourceRemarks: sourceRemarks,
+    appendSourceRemark: appendSourceRemark,
+  );
   final proxies = built.proxies;
   final proxyNames = [for (final proxy in proxies) proxy['name'] as String];
   final Map<String, dynamic> config;

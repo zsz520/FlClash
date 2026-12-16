@@ -1573,5 +1573,10 @@
   "pickerSaved": "프로필 저장됨: {name}",
   "pickerSubscriptionTemplate": "{host} 내장 템플릿",
   "pickerSubscriptionTemplateDesc": "이 구독에 포함된 프록시 그룹과 규칙을 사용합니다.",
-  "pickerSubscriptionGroup": "구독 내장 템플릿"
+  "pickerSubscriptionGroup": "구독 내장 템플릿",
+  "pickerUpdatable": "업데이트 가능한 프로필(업데이트 시 재생성)",
+  "pickerUpdatableDesc": "업데이트할 때 구독을 다시 가져와 같은 노드, 템플릿, 메모로 설정을 다시 생성합니다.",
+  "pickerCustomRemark": "소스별 사용자 메모",
+  "pickerRemarkHint": "메모(예: BME)",
+  "pickerAppendRemark": "노드 이름 뒤에 소스 메모 추가"
 }

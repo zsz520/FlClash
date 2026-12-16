@@ -180,6 +180,24 @@ class ProfilesAction extends _$ProfilesAction {
     try {
       if (ifMissing && await (await profile.file).exists()) return null;
       if (!isCurrent()) return null;
+      final recipe = await readPickerRecipe(profile.id);
+      if (recipe != null) {
+        if (!isCurrent()) return null;
+        final yaml = await generatePickerYamlFromRecipe(recipe);
+        if (!isCurrent()) return null;
+        final updated = await profile.saveFile(
+          utf8.encode(yaml),
+          validate: _validateProfile,
+        );
+        final latest = ref.read(profilesProvider).getProfile(profile.id);
+        if (latest == null) {
+          await clearEffect(profile.id);
+          return null;
+        }
+        final saved = latest.copyWith(lastUpdateDate: updated.lastUpdateDate);
+        ref.read(profilesProvider.notifier).put(saved);
+        return saved;
+      }
       final updated = await profile.refresh(
         validate: _validateProfile,
         accept: isCurrent,
@@ -247,12 +265,24 @@ class ProfilesAction extends _$ProfilesAction {
   Future<Profile?> addProfileFromPicker({
     required String label,
     required String yaml,
+    PickerRecipe? recipe,
   }) async {
+    final updatableRecipe =
+        recipe != null && recipe.links.isNotEmpty ? recipe : null;
     final profile = await globalState.loadingRun(
       tag: LoadingTag.profiles,
-      () => Profile.normal(
-        label: label,
-      ).saveFile(utf8.encode(yaml), validate: _validateProfile),
+      () async {
+        final saved = await Profile.normal(
+          label: label,
+          url: updatableRecipe != null ? updatableRecipe.links.first : '',
+        ).saveFile(utf8.encode(yaml), validate: _validateProfile);
+        if (updatableRecipe != null) {
+          await savePickerRecipe(saved.id, updatableRecipe);
+        } else {
+          await deletePickerRecipe(saved.id);
+        }
+        return saved;
+      },
       title: currentAppLocalizations.addProfile,
     );
     if (profile == null) {
@@ -531,6 +561,7 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> clearEffect(int profileId) async {
+    await deletePickerRecipe(profileId);
     final profilePath = await appPath.getProfilePath(profileId.toString());
     final profileFile = File(profilePath);
     final isExists = await profileFile.exists();

@@ -1573,5 +1573,10 @@
   "pickerSaved": "Профиль сохранён: {name}",
   "pickerSubscriptionTemplate": "Встроенный шаблон {host}",
   "pickerSubscriptionTemplateDesc": "Использовать группы прокси и правила из этой подписки.",
-  "pickerSubscriptionGroup": "Шаблоны подписок"
+  "pickerSubscriptionGroup": "Шаблоны подписок",
+  "pickerUpdatable": "Обновляемый профиль (пересоздаётся при обновлении)",
+  "pickerUpdatableDesc": "При обновлении подписки запрашиваются заново, а конфигурация пересоздаётся с теми же узлами, шаблоном и заметками.",
+  "pickerCustomRemark": "Свои заметки для источников",
+  "pickerRemarkHint": "Заметка, напр. BME",
+  "pickerAppendRemark": "Добавлять заметку источника к именам узлов"
 }

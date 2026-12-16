@@ -1573,5 +1573,10 @@
   "pickerSaved": "Profil enregistré : {name}",
   "pickerSubscriptionTemplate": "Modèle intégré de {host}",
   "pickerSubscriptionTemplateDesc": "Utiliser les groupes de proxy et les règles fournis avec cet abonnement.",
-  "pickerSubscriptionGroup": "Modèles d'abonnement"
+  "pickerSubscriptionGroup": "Modèles d'abonnement",
+  "pickerUpdatable": "Profil actualisable (régénéré à la mise à jour)",
+  "pickerUpdatableDesc": "La mise à jour récupère les abonnements et régénère la configuration avec les mêmes nœuds, modèle et remarques.",
+  "pickerCustomRemark": "Remarques personnalisées par source",
+  "pickerRemarkHint": "Remarque, ex. BME",
+  "pickerAppendRemark": "Ajouter la remarque de la source aux noms des nœuds"
 }
