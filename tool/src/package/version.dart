@@ -57,8 +57,9 @@ Future<ResolvedVersion> resolveVersion(String root, {String? tag}) async {
     isUtc: true,
   );
   final base = pubspecVersionOf(root).split('+').first;
+  final forkBuild = Platform.environment['FLCLASH_FORK_BUILD'] == 'true';
   return (
-    version: nightlyReleaseVersion(base, date, commit),
+    version: forkBuild ? base : nightlyReleaseVersion(base, date, commit),
     commit: commit,
     tag: null,
   );

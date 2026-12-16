@@ -15,6 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  FLCLASH_FORK_BUILD: 'true'
   FLUTTER_VERSION: '3.50.2'
   GO_VERSION: '1.27.3'
   NDK_VERSION: r28c
