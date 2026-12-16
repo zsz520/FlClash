@@ -3,11 +3,16 @@ import 'dart:io';
 import 'package:package_info_plus/package_info_plus.dart';
 
 extension PackageInfoExtension on PackageInfo {
-  String get ua => [
-    '$appName/v$version',
-    'clash-verge',
-    'Platform/${Platform.operatingSystem}',
-  ].join(' ');
+  String get ua {
+    final fullVersion = version.contains('+') || buildNumber.isEmpty
+        ? version
+        : '$version+$buildNumber';
+    return [
+      'FlClash/v$fullVersion',
+      'clash-verge',
+      'Platform/${Platform.operatingSystem}',
+    ].join(' ');
+  }
 }
 
 const releaseNotesBeginMarker = '<!-- flclash:changelog:begin -->';
