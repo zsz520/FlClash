@@ -9,6 +9,8 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
 import 'package:fl_clash/views/profiles/extend/extend.dart';
+import 'package:fl_clash/views/profiles/multi_picker/multi_subscription_picker.dart';
+import 'package:fl_clash/views/profiles/multi_picker/picker_recipe.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -387,12 +389,27 @@ class ProfileItem extends ConsumerWidget {
     BaseNavigator.push(context, CustomProfileView(profileId: id));
   }
 
-  void _handleEdit(BuildContext context) {
+  Future<void> _handleEdit(BuildContext context) async {
     if (profile.type == ProfileType.custom) {
       _handlePushCustomProfilePage(context, profile.id);
-    } else {
-      unawaited(showEditProfile(context, profile));
+      return;
     }
+    if (profile.type == ProfileType.url) {
+      final recipe = await readPickerRecipe(profile.id);
+      if (recipe != null) {
+        if (!context.mounted) {
+          return;
+        }
+        unawaited(
+          BaseNavigator.push(
+            context,
+            MultiSubscriptionPickerView(editProfile: profile, recipe: recipe),
+          ),
+        );
+        return;
+      }
+    }
+    await showEditProfile(context, profile);
   }
 
   List<PopupMenuItem> _menuItems(BuildContext context, WidgetRef ref) {
@@ -403,7 +420,7 @@ class ProfileItem extends ConsumerWidget {
       PopupMenuItem(
         glyph: AppGlyphs.edit,
         label: appLocalizations.edit,
-        onPressed: () => _handleEdit(context),
+        onPressed: () => unawaited(_handleEdit(context)),
       ),
       if (isCustom) ...[
         PopupMenuItem(

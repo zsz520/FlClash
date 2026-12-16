@@ -292,6 +292,51 @@ class ProfilesAction extends _$ProfilesAction {
     return profile;
   }
 
+  Future<Profile?> updateProfileFromPicker({
+    required Profile profile,
+    required String label,
+    required String yaml,
+    PickerRecipe? recipe,
+  }) async {
+    final updatableRecipe =
+        recipe != null && recipe.links.isNotEmpty ? recipe : null;
+    final latest = ref.read(profilesProvider).getProfile(profile.id);
+    if (latest == null) {
+      return null;
+    }
+    final updated = await globalState.loadingRun(
+      tag: LoadingTag.profiles,
+      () async {
+        final saved = await latest
+            .copyWith(
+              label: label,
+              type: updatableRecipe != null
+                  ? ProfileType.url
+                  : ProfileType.file,
+              url: updatableRecipe != null ? updatableRecipe.links.first : '',
+            )
+            .saveFile(utf8.encode(yaml), validate: _validateProfile);
+        if (updatableRecipe != null) {
+          await savePickerRecipe(saved.id, updatableRecipe);
+        } else {
+          await deletePickerRecipe(saved.id);
+        }
+        return saved;
+      },
+      title: currentAppLocalizations.edit,
+    );
+    if (updated == null) {
+      return null;
+    }
+    ref.read(profilesProvider.notifier).put(updated);
+    if (profile.id == ref.read(currentProfileIdProvider)) {
+      ref
+          .read(setupActionProvider.notifier)
+          .applyProfileDebounce(silence: true);
+    }
+    return updated;
+  }
+
   int addCustomProfile(String label) {
     final profile = Profile.custom(label: label);
     putProfile(profile);

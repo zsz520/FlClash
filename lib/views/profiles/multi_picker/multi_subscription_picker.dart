@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/error_message.dart';
 import 'package:fl_clash/features/form/form.dart';
@@ -16,7 +18,15 @@ const _maxPickerLinks = 20;
 const _fetchConcurrency = 4;
 
 class MultiSubscriptionPickerView extends ConsumerStatefulWidget {
-  const MultiSubscriptionPickerView({super.key});
+  const MultiSubscriptionPickerView({
+    super.key,
+    this.editProfile,
+    this.recipe,
+  });
+
+  /// When set, the page edits this picker-generated profile instead of adding one.
+  final Profile? editProfile;
+  final PickerRecipe? recipe;
 
   @override
   ConsumerState<MultiSubscriptionPickerView> createState() =>
@@ -28,7 +38,9 @@ class _MultiSubscriptionPickerViewState
   final _linksController = TextEditingController();
   final _searchController = TextEditingController();
   final _includeController = TextEditingController();
-  final _excludeController = TextEditingController(text: '过期|剩余');
+  final _excludeController = TextEditingController(
+    text: '过期|剩余|套餐|邮箱|客服|重置',
+  );
   final _labelController = TextEditingController(text: 'Clash Picker');
 
   final _nodes = <PickerNode>[];
@@ -45,6 +57,36 @@ class _MultiSubscriptionPickerViewState
   var _customRemarks = false;
   var _appendRemark = false;
   String? _error;
+  Set<String>? _pendingSelection;
+
+  @override
+  void initState() {
+    super.initState();
+    final profile = widget.editProfile;
+    final recipe = widget.recipe;
+    if (profile != null && profile.label.trim().isNotEmpty) {
+      _labelController.text = profile.label;
+    }
+    if (recipe != null) {
+      _linksController.text = recipe.links.join('\n');
+      _templateId = recipe.templateId;
+      _options = recipe.options;
+      _appendRemark = recipe.appendRemark;
+      _customRemarks = recipe.remarks.isNotEmpty;
+      for (final entry in recipe.remarks.entries) {
+        _remarkControllers[entry.key] = TextEditingController(text: entry.value);
+      }
+      _pendingSelection = {
+        for (final node in recipe.selected)
+          '${node.source}\u0000${node.name}',
+      };
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_fetch());
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -87,7 +129,8 @@ class _MultiSubscriptionPickerViewState
       return const {};
     }
     final remarks = <String, String>{};
-    for (final host in _resultHosts()) {
+    final hosts = <String>{..._resultHosts(), ..._remarkControllers.keys};
+    for (final host in hosts) {
       final remark = _remarkControllers[host]?.text.trim() ?? '';
       if (remark.isNotEmpty) {
         remarks[host] = remark;
@@ -107,6 +150,11 @@ class _MultiSubscriptionPickerViewState
       setState(() => _error = l10n.pickerLinksMax);
       return;
     }
+    final hasPrevious = _nodes.isNotEmpty;
+    final previousSelection = <String>{
+      for (final node in _nodes)
+        if (node.selected) '${node.sourceLabel}\u0000${node.name}',
+    };
     setState(() {
       _error = null;
       _fetching = true;
@@ -140,6 +188,8 @@ class _MultiSubscriptionPickerViewState
       return;
     }
     final completed = results.nonNulls.toList();
+    final pending = hasPrevious ? previousSelection : _pendingSelection;
+    _pendingSelection = null;
     setState(() {
       _fetching = false;
       _completed = links.length;
@@ -153,12 +203,18 @@ class _MultiSubscriptionPickerViewState
                 PickerNode(
                   proxy: proxy,
                   sourceLabel: result.host,
-                  selected: true,
+                  selected: pending == null
+                      ? true
+                      : pending.contains(
+                          '${result.host}\u0000${'${proxy['name'] ?? ''}'.trim()}',
+                        ),
                 ),
         ]);
-      for (final node in _nodes) {
-        if (!_matchesRuleFilters(node)) {
-          node.selected = false;
+      if (pending == null) {
+        for (final node in _nodes) {
+          if (!_matchesRuleFilters(node)) {
+            node.selected = false;
+          }
         }
       }
       _subscriptionTemplates
@@ -414,9 +470,20 @@ class _MultiSubscriptionPickerViewState
               appendRemark: _appendRemark,
             )
           : null;
-      final profile = await ref
-          .read(profilesActionProvider.notifier)
-          .addProfileFromPicker(label: label, yaml: yaml, recipe: recipe);
+      final actions = ref.read(profilesActionProvider.notifier);
+      final editing = widget.editProfile;
+      final profile = editing != null
+          ? await actions.updateProfileFromPicker(
+              profile: editing,
+              label: label,
+              yaml: yaml,
+              recipe: recipe,
+            )
+          : await actions.addProfileFromPicker(
+              label: label,
+              yaml: yaml,
+              recipe: recipe,
+            );
       if (profile == null) {
         if (mounted) {
           setState(() => _saving = false);
@@ -508,8 +575,9 @@ class _MultiSubscriptionPickerViewState
     final selectedCount = _nodes.where((node) => node.selected).length;
     final currentTemplate = _templateView(_templateId, l10n);
     final error = _error ?? _regexError(l10n);
+    final editing = widget.editProfile != null;
     return Scaffold(
-      title: l10n.multiSubscriptionPicker,
+      title: editing ? l10n.edit : l10n.multiSubscriptionPicker,
       isLoading: _saving,
       body: Builder(
         builder: (context) {
@@ -597,7 +665,8 @@ class _MultiSubscriptionPickerViewState
                               title: l10n.pickerExcludeRegex,
                               trailing: FormRowTextField(
                                 controller: _excludeController,
-                                hintText: '过期|剩余',
+                                hintText:
+                                    '过期|剩余|套餐|邮箱|客服|重置',
                                 autocorrect: false,
                                 enableIMEPersonalizedLearning: false,
                                 onChanged: (_) => _handleRuleFilterChanged(),
@@ -746,7 +815,9 @@ class _MultiSubscriptionPickerViewState
                         padding: const EdgeInsets.only(top: 16),
                         child: FilledButton(
                           onPressed: _saving || _fetching ? null : _generate,
-                          child: Text(l10n.pickerGenerate),
+                          child: Text(
+                            editing ? l10n.save : l10n.pickerGenerate,
+                          ),
                         ),
                       ),
                     ],
