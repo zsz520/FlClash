@@ -568,6 +568,42 @@ class _MultiSubscriptionPickerViewState
     );
   }
 
+  Widget _buildFilterSection(AppLocalizations l10n) {
+    return generateSection(
+      items: [
+        FormRow(
+          title: l10n.search,
+          trailing: FormRowTextField(
+            controller: _searchController,
+            hintText: l10n.pickerSearchHint,
+            autocorrect: false,
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
+        FormRow(
+          title: l10n.pickerIncludeRegex,
+          trailing: FormRowTextField(
+            controller: _includeController,
+            hintText: '.*',
+            autocorrect: false,
+            enableIMEPersonalizedLearning: false,
+            onChanged: (_) => _handleRuleFilterChanged(),
+          ),
+        ),
+        FormRow(
+          title: l10n.pickerExcludeRegex,
+          trailing: FormRowTextField(
+            controller: _excludeController,
+            hintText: '过期|剩余|套餐|邮箱|客服|重置',
+            autocorrect: false,
+            enableIMEPersonalizedLearning: false,
+            onChanged: (_) => _handleRuleFilterChanged(),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.appLocalizations;
@@ -584,6 +620,7 @@ class _MultiSubscriptionPickerViewState
           final hint = AppTextStyle.footnote
               .of(context)
               .copyWith(color: context.colorScheme.onSurfaceVariant);
+          final listPadding = context.listInsets.page();
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
@@ -640,40 +677,8 @@ class _MultiSubscriptionPickerViewState
                       ),
                       if (_results.isNotEmpty) _buildResults(context),
                       if (_nodes.isNotEmpty) ...[
-                        generateSection(
-                          items: [
-                            FormRow(
-                              title: l10n.search,
-                              trailing: FormRowTextField(
-                                controller: _searchController,
-                                hintText: l10n.pickerSearchHint,
-                                autocorrect: false,
-                                onChanged: (_) => setState(() {}),
-                              ),
-                            ),
-                            FormRow(
-                              title: l10n.pickerIncludeRegex,
-                              trailing: FormRowTextField(
-                                controller: _includeController,
-                                hintText: '.*',
-                                autocorrect: false,
-                                enableIMEPersonalizedLearning: false,
-                                onChanged: (_) => _handleRuleFilterChanged(),
-                              ),
-                            ),
-                            FormRow(
-                              title: l10n.pickerExcludeRegex,
-                              trailing: FormRowTextField(
-                                controller: _excludeController,
-                                hintText:
-                                    '过期|剩余|套餐|邮箱|客服|重置',
-                                autocorrect: false,
-                                enableIMEPersonalizedLearning: false,
-                                onChanged: (_) => _handleRuleFilterChanged(),
-                              ),
-                            ),
-                          ],
-                        ),
+                        const SizedBox(height: 8),
+                        _buildFilterSection(l10n),
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
                           child: Row(
@@ -700,6 +705,25 @@ class _MultiSubscriptionPickerViewState
                           ),
                         ),
                       ],
+                    ],
+                  ),
+                ),
+              ),
+              if (_nodes.isNotEmpty)
+                SliverPadding(
+                  padding: listPadding,
+                  sliver: generateSliverSection<PickerNode>(
+                    title: visibleNodes.isEmpty ? null : l10n.nodes,
+                    items: visibleNodes,
+                    itemBuilder: _buildNodeRow,
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: context.listInsets.page(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       generateSection(
                         items: [
                           FormRow(
@@ -759,6 +783,11 @@ class _MultiSubscriptionPickerViewState
                             onChanged: (value) =>
                                 setState(() => _updatable = value),
                           ),
+                        ],
+                        footer: l10n.pickerUpdatableDesc,
+                      ),
+                      generateSection(
+                        items: [
                           _buildSwitchRow(
                             title: l10n.pickerCustomRemark,
                             value: _customRemarks,
@@ -786,7 +815,6 @@ class _MultiSubscriptionPickerViewState
                                 setState(() => _appendRemark = value),
                           ),
                         ],
-                        footer: l10n.pickerUpdatableDesc,
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
@@ -822,15 +850,6 @@ class _MultiSubscriptionPickerViewState
                       ),
                     ],
                   ),
-                ),
-              ),
-              SliverPadding(
-                padding: context.listInsets.page(),
-                sliver: generateSliverSection<PickerNode>(
-                  title: visibleNodes.isEmpty ? null : l10n.nodes,
-                  items: visibleNodes,
-                  itemBuilder: _buildNodeRow,
-                  last: true,
                 ),
               ),
               SliverToBoxAdapter(
