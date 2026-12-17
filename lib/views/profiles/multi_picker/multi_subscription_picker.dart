@@ -676,54 +676,7 @@ class _MultiSubscriptionPickerViewState
                         ),
                       ),
                       if (_results.isNotEmpty) _buildResults(context),
-                      if (_nodes.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        _buildFilterSection(l10n),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Row(
-                            children: [
-                              TextButton(
-                                onPressed: visibleNodes.isEmpty
-                                    ? null
-                                    : () => _selectVisible(visibleNodes),
-                                child: Text(l10n.pickerSelectVisible),
-                              ),
-                              TextButton(
-                                onPressed: _clearSelection,
-                                child: Text(l10n.pickerClearSelection),
-                              ),
-                              const Spacer(),
-                              Text(
-                                l10n.pickerSelectedCount(
-                                  selectedCount,
-                                  _nodes.length,
-                                ),
-                                style: hint,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              if (_nodes.isNotEmpty)
-                SliverPadding(
-                  padding: listPadding,
-                  sliver: generateSliverSection<PickerNode>(
-                    title: visibleNodes.isEmpty ? null : l10n.nodes,
-                    items: visibleNodes,
-                    itemBuilder: _buildNodeRow,
-                  ),
-                ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: context.listInsets.page(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+                      const SizedBox(height: 8),
                       generateSection(
                         items: [
                           FormRow(
@@ -814,21 +767,18 @@ class _MultiSubscriptionPickerViewState
                             onChanged: (value) =>
                                 setState(() => _appendRemark = value),
                           ),
-                        ],
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: FormRow(
-                          title: l10n.pickerProfileName,
-                          trailing: FormRowTextField(
-                            controller: _labelController,
-                            hintText: l10n.pickerProfileName,
-                            autocorrect: false,
-                            inputFormatters: TextInputLimits.limit(
-                              TextInputLimits.name,
+                          FormRow(
+                            title: l10n.pickerProfileName,
+                            trailing: FormRowTextField(
+                              controller: _labelController,
+                              hintText: l10n.pickerProfileName,
+                              autocorrect: false,
+                              inputFormatters: TextInputLimits.limit(
+                                TextInputLimits.name,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
                       if (_nodes.isEmpty)
                         Padding(
@@ -852,6 +802,53 @@ class _MultiSubscriptionPickerViewState
                   ),
                 ),
               ),
+              if (_nodes.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: listPadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildFilterSection(l10n),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Row(
+                            children: [
+                              TextButton(
+                                onPressed: visibleNodes.isEmpty
+                                    ? null
+                                    : () => _selectVisible(visibleNodes),
+                                child: Text(l10n.pickerSelectVisible),
+                              ),
+                              TextButton(
+                                onPressed: _clearSelection,
+                                child: Text(l10n.pickerClearSelection),
+                              ),
+                              const Spacer(),
+                              Text(
+                                l10n.pickerSelectedCount(
+                                  selectedCount,
+                                  _nodes.length,
+                                ),
+                                style: hint,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_nodes.isNotEmpty)
+                SliverPadding(
+                  padding: listPadding,
+                  sliver: generateSliverSection<PickerNode>(
+                    title: visibleNodes.isEmpty ? null : l10n.nodes,
+                    items: visibleNodes,
+                    itemBuilder: _buildNodeRow,
+                    last: true,
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: SizedBox(height: 16 + context.bottomInset),
               ),
