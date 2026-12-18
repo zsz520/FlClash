@@ -41,11 +41,27 @@ jobs:
             exit 0
           fi
           echo "Upstream advanced to ${short}; merging."
-          if git merge --no-edit upstream/main; then
+          merged=0
+          if git merge --no-commit --no-ff upstream/main; then
+            merged=1
+          else
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            if [ -n "$conflicts" ] && ! printf '%s\n' "$conflicts" | grep -vq '^\.github/workflows/'; then
+              merged=1
+            else
+              git merge --abort || true
+            fi
+          fi
+          if [ "$merged" = "1" ]; then
+            # The workflow token cannot push workflow edits; keep the fork's workflows.
+            git rm -r --cached --ignore-unmatch -q .github/workflows || true
+            rm -rf .github/workflows
+            git checkout ORIG_HEAD -- .github/workflows
+            git add -A
+            git commit -q -m "Merge concord-net/FlClash main (${short}) into fork"
             echo "merged=true" >> "$GITHUB_OUTPUT"
           else
             echo "conflict=true" >> "$GITHUB_OUTPUT"
-            git merge --abort || true
           fi
 
       - name: Push merged main
