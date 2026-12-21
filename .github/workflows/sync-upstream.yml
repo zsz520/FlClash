@@ -48,6 +48,35 @@ jobs:
             conflicts="$(git diff --name-only --diff-filter=U)"
             if [ -n "$conflicts" ] && ! printf '%s\n' "$conflicts" | grep -vq '^\.github/workflows/'; then
               merged=1
+            elif [ -n "$conflicts" ] && ! printf '%s\n' "$conflicts" | grep -vq '^arb/intl_[a-z][a-z]\.arb$'; then
+              # Both sides append localization keys at the end of each ARB file; keep both.
+              python3 - <<'PY'
+          import glob, json, re
+
+          pat = re.compile(
+              r'<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n', re.S
+          )
+
+
+          def join(match):
+              left = match.group(1).rstrip()
+              right = match.group(2).rstrip()
+              if not left.endswith(','):
+                  left += ','
+              return left + '\n' + right + '\n'
+
+
+          for path in sorted(glob.glob('arb/intl_*.arb')):
+              text = open(path, encoding='utf-8').read()
+              if '<<<<<<<' not in text:
+                  continue
+              merged_text = pat.sub(join, text)
+              parsed = json.loads(merged_text)
+              open(path, 'w', encoding='utf-8', newline='\n').write(merged_text)
+              print('auto-merged', path, len(parsed))
+          PY
+              git add arb
+              merged=1
             else
               git merge --abort || true
             fi
@@ -83,8 +112,8 @@ jobs:
           gh label create upstream-sync --color ededed --description 'Upstream sync conflicts' 2>/dev/null || true
           existing="$(gh issue list --state open --label upstream-sync --json number --jq 'length')"
           if [ "$existing" = "0" ]; then
-            gh issue create \
-              --title "Upstream sync conflict at concord-net/FlClash@${UPSTREAM}" \
-              --label upstream-sync \
-              --body "Automatic merge of concord-net/FlClash main (${UPSTREAM}) into this fork hit conflicts. Resolve them on a local branch, push to main, and the fork build workflow will run."
+            title="Upstream sync conflict at concord-net/FlClash@${UPSTREAM}"
+            body="Automatic merge of concord-net/FlClash main (${UPSTREAM}) into this fork hit conflicts. Resolve them on a local branch, push to main, and the fork build workflow will run."
+            gh issue create --title "$title" --label upstream-sync --body "$body" || \
+              gh issue create --title "$title" --body "$body"
           fi
