@@ -626,7 +626,7 @@ class _MultiSubscriptionPickerViewState
               SliverToBoxAdapter(
                 child: Padding(
                   padding: context.listInsets.page(
-                    top: context.sectionsTopPadding,
+                    top: context.contentTopPadding,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

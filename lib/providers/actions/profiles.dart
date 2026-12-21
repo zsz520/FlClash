@@ -619,7 +619,6 @@ class ProfilesAction extends _$ProfilesAction {
         await file.safeDelete(recursive: true);
       }
     }
-    }
     try {
       await _core.api.clearEffect(profileId);
     } catch (error) {
